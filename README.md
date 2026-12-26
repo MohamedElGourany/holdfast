@@ -119,14 +119,14 @@ This is tested by breaking it. `python -m crash` runs many workflows on several 
 kills workers with `SIGKILL`, freezes them for longer than their lease, cuts connections and restarts the server, also without
 a clean shutdown. Then it checks the promises above against logs that were kept outside.
 
-In the last long run, 3,000 workflows with 42,000 steps went through 472 kills, 480 freezes, 909 cut connections and 39 server
+In the last long run, 3,000 workflows with 42,000 steps went through 483 kills, 481 freezes, 976 cut connections and 36 server
 restarts in seven minutes (`python -m crash --runs 3000 --seconds 600`):
 
 - Every workflow finished, with the result of an undisturbed one.
 - No step completed twice, and none was started again after it had completed.
 - Every transactional effect happened exactly once.
-- 2,218 writes of workers that had lost their run were refused.
-- 2,578 of 29,578 step executions were repeats. 66 payments were requested twice and recognised by their key.
+- 2,285 writes of workers that had lost their run were refused.
+- 2,603 of 29,603 step executions were repeats. 68 payments were requested twice and recognised by their key.
 
 A second test kills a worker at each of 16 named moments, such as after an effect and before its record, and checks
 what is repeated. [DESIGN.md](DESIGN.md) has the table, and explains replay, leases, fencing and the transactions.
@@ -192,11 +192,11 @@ more. That goes by the names of fields. It does not find secrets inside of texts
 `python -m bench`, on 2 virtual cores (Intel Xeon, 2.1 GHz) that the client, the workers and PostgreSQL 16 share. The
 server has its default settings, so commits wait for the disk. All steps do nothing.
 
-| | three runs |
+| | four runs |
 | --- | ---: |
-| for comparison: one `INSERT` with its commit | 0.12 to 0.20 ms |
-| a step, one after the other | 1.1 to 2.0 ms |
-| a transactional step | 1.1 to 3.0 ms |
+| for comparison: one `INSERT` with its commit | 0.11 to 0.20 ms |
+| a step, one after the other | 0.8 to 2.0 ms |
+| a transactional step | 0.9 to 3.0 ms |
 | a step, ten side by side in one run | 0.4 to 0.6 ms |
 | start an empty run and get its result | 2.6 to 4.2 ms |
 | signal a waiting run and get its result | 3.2 to 5.9 ms |
