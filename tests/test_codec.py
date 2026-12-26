@@ -4,12 +4,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
 from functools import partial
-from typing import Any, TypedDict
+from typing import Any
 from uuid import UUID
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from typing_extensions import TypedDict  # Pydantic needs this one before Python 3.12.
 
 from holdfast import PayloadError, codec
 

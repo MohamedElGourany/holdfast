@@ -77,8 +77,8 @@ async def runs(
     rows = await connection.fetch(
         f"""
         SELECT r.id, r.workflow, r.version, r.key, r.queue, r.status, r.cancel_requested, r.created_at, r.started_at,
-            r.finished_at, r.available_at, r.error ->> 'type' AS error, now.kind AS now_kind, now.name AS now_name,
-            now.wake_at AS now_wake_at,
+            r.finished_at, r.available_at, left(r.error ->> 'message', 300) AS error,
+            now.kind AS now_kind, now.name AS now_name, now.wake_at AS now_wake_at,
             (SELECT count(*) FROM holdfast.tenures t WHERE t.run_id = r.id AND t.ended = 'lost') AS losses,
             (SELECT count(*) FROM holdfast.steps s WHERE s.run_id = r.id AND s.status = 'completed') AS steps
         FROM holdfast.runs r

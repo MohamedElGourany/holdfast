@@ -28,7 +28,7 @@ dev = [
   "httpx2",
   "hypothesis>=6.115",
   "mypy>=1.13",
-  "playwright>=1.49",
+  "playwright==1.63.0",
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "ruff>=0.8",
@@ -49,10 +49,12 @@ ignore = ["ASYNC109"]  # A timeout parameter says more than asyncio.timeout(), w
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ASYNC110"]  # Tests look into the tables until something has happened.
 "crash/*" = ["ASYNC110"]
+"bench/*" = ["ASYNC110"]
+"examples/*" = ["ASYNC110"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "crash"]
+files = ["src", "tests", "crash", "bench", "examples"]
 mypy_path = "src"
 
 [tool.pytest.ini_options]
