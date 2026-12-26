@@ -21,8 +21,8 @@ state lives in the database you already have, next to your own tables. There is 
 
 ## Try it
 
-You need Python 3.11 or newer and a PostgreSQL server. I have tested versions 14 and 16. If you
-have no server, this starts one (I could not try this line on my machine):
+You need Python 3.11 or newer and a PostgreSQL server. Versions 14 and 16 are tested. If you
+have no server, this starts one (this line is untested):
 
 ```sh
 docker run -d --name holdfast-db -p 5432:5432 -e POSTGRES_PASSWORD=holdfast postgres:16
@@ -173,7 +173,7 @@ across crashes. The size of the next request is an estimate, so a budget can be 
 approval, always or depending on its arguments.
 
 `ClaudeModel` uses the official Anthropic SDK (`pip install '.[agents]'`), the key in `ANTHROPIC_API_KEY` and the model in
-`HOLDFAST_MODEL`, by default `claude-sonnet-5-6`. **I have not tried it with real calls.** It is tested with the real SDK and a
+`HOLDFAST_MODEL`, by default `claude-sonnet-5-6`. **It has not been tried with real calls.** It is tested with the real SDK and a
 stubbed network. `ScriptedModel` plays back fixed replies, for tests and for the demo. Prices are yours to fill in, since they
 change. The rest of Holdfast does not need any of this.
 
@@ -210,8 +210,8 @@ The machine is shared with other work, hence the spread. More than two workers d
 
 What this does not show: a network between worker and database, which adds two round trips to each step. A slower disk: a
 commit takes well under a millisecond here, and each step waits for one. Large payloads, or a server with more cores. The
-whole history is read each time a run is continued, which is what the rows with finished steps measure. I have not
-measured other systems.
+whole history is read each time a run is continued, which is what the rows with finished steps measure. Other systems
+were not measured.
 
 ## When to use something else
 
