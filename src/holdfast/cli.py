@@ -222,7 +222,7 @@ async def _start(options: argparse.Namespace) -> None:
     workflow = max(found, key=lambda each: each.version)
     async with Holdfast(options.database) as holdfast:
         run = await holdfast.start(workflow(**workflow.arguments(options.input)), key=options.key)
-        print(run.id)
+        print(run.id, flush=True)  # at once, also when somebody reads it through a pipe
         if options.wait:
             await run.result()
             row = await holdfast._read_run(run.id)
