@@ -106,3 +106,15 @@ async def test_dev_runs_everything_in_one_process(rig: Rig) -> None:
     finally:
         process.send_signal(signal.SIGINT)
         assert await asyncio.wait_for(process.wait(), 30) == 0
+
+
+async def test_the_example_from_the_readme_runs(rig: Rig) -> None:
+    example = Path(__file__).parents[1] / "examples" / "shop.py"
+    for _ in range(2):  # The second time, the key finds the run of the first.
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, str(example),
+            env={**os.environ, "DATABASE_URL": rig.holdfast.database.dsn}, stdout=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        output, _ = await asyncio.wait_for(process.communicate(), 30)
+        assert output == b"refunded\n"
+    assert await rig.value("SELECT count(*) FROM holdfast_example_refunds") == 1
