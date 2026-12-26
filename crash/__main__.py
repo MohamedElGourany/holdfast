@@ -7,6 +7,7 @@ not.
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import random
@@ -27,6 +28,11 @@ from .cluster import Cluster
 from .flows import BOOKINGS, LEDGER, STEPS_PER_ORDER, WORLD, expected, order
 
 LEASE = 1.5
+
+
+def _send(process: asyncio.subprocess.Process, number: signal.Signals) -> None:
+    with contextlib.suppress(ProcessLookupError):  # Workers also die by themselves, at any moment.
+        process.send_signal(number)
 
 
 class Chaos:
@@ -77,8 +83,7 @@ class Chaos:
     async def _wake(self, process: asyncio.subprocess.Process) -> None:
         await asyncio.sleep(LEASE * self._dice.uniform(1.1, 2.5))
         self._frozen.discard(process.pid)
-        if process.returncode is None:
-            process.send_signal(signal.SIGCONT)
+        _send(process, signal.SIGCONT)
 
     async def break_things(self, seconds: float, idle: Callable[[], Awaitable[bool]]) -> None:
         end = time.monotonic() + seconds
@@ -96,11 +101,11 @@ class Chaos:
 
     async def _kill(self) -> None:
         if victim := self._victim():
-            victim.send_signal(signal.SIGKILL)
+            _send(victim, signal.SIGKILL)
 
     async def _freeze(self) -> None:
         if victim := self._victim():
-            victim.send_signal(signal.SIGSTOP)
+            _send(victim, signal.SIGSTOP)
             self.count["workers frozen past their lease"] += 1
             self._frozen.add(victim.pid)
             self._spawn(self._wake(victim))
@@ -127,7 +132,7 @@ class Chaos:
 
     async def stop(self) -> None:
         for process in self._workers.values():
-            process.terminate()
+            _send(process, signal.SIGTERM)
         for process in self._workers.values():
             await process.wait()
 
