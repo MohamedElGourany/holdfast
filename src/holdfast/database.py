@@ -72,14 +72,10 @@ class Database:
     async def open(self) -> None:
         if self._pool is not None:
             return
-        first = await self._connect_patiently()
-        try:
-            # A finished step is only finished if a crash of the server cannot undo it. A server that is set to
-            # acknowledge commits early would break that, so ask for more here. Stricter settings stay as they are.
-            if await first.fetchval("SHOW synchronous_commit") == "off":
-                self._settings["synchronous_commit"] = "on"
-        finally:
-            await first.close()
+        # A finished step is only finished if a crash of the server cannot undo it. A server that is set to acknowledge
+        # commits early would break that, so ask for more here. Stricter settings stay as they are.
+        if await self._ask_patiently("SHOW synchronous_commit") == "off":
+            self._settings["synchronous_commit"] = "on"
         self._pool = await asyncpg.create_pool(
             self.dsn,
             min_size=0,
@@ -104,16 +100,21 @@ class Database:
             self.dsn, statement_cache_size=self._statement_cache_size, server_settings=self._settings, timeout=10
         )
 
-    async def _connect_patiently(self) -> "asyncpg.Connection[asyncpg.Record]":
-        """Gives a server that is just starting a few seconds."""
+    async def _ask_patiently(self, question: str) -> Any:
+        """Asks on a new connection, and gives a server that is just starting a few seconds."""
         deadline = time.monotonic() + 15
         while True:
+            connection = None
             try:
-                return await self.connect()
+                connection = await self.connect()
+                return await connection.fetchval(question)
             except Exception as error:
                 if not is_transient(error) or time.monotonic() > deadline:
                     raise
                 log.warning("database: %s, trying again", error or type(error).__name__)
+            finally:
+                if connection is not None:
+                    connection.terminate()
             await asyncio.sleep(0.5)
 
     @contextlib.asynccontextmanager

@@ -1,7 +1,8 @@
 """python -m crash --runs 300 --seconds 120
 
-Runs many workflows on several worker processes and breaks things at random until the time is up. Then it lets
-everything finish and checks what must be true no matter what happened. Ends with status 1 if something is not.
+Runs many workflows on several worker processes and breaks things at random until the time is up or the work is done.
+Then it lets everything finish and checks what must be true no matter what happened. Ends with status 1 if something is
+not.
 """
 
 import argparse
@@ -14,6 +15,7 @@ import signal
 import sys
 import time
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from typing import Literal
 from uuid import UUID
 
@@ -78,10 +80,12 @@ class Chaos:
         if process.returncode is None:
             process.send_signal(signal.SIGCONT)
 
-    async def break_things(self, seconds: float) -> None:
+    async def break_things(self, seconds: float, idle: Callable[[], Awaitable[bool]]) -> None:
         end = time.monotonic() + seconds
         acts = [self._kill, self._freeze, self._cut_connections, self._restart_server]
-        while time.monotonic() < end:
+        while (
+            time.monotonic() < end and not await idle()
+        ):  # Killing idle workers would only make the numbers look good.
             await asyncio.sleep(self._dice.expovariate(1 / 0.4))
             [act] = self._dice.choices(acts, weights=[12, 4, 8, 1])
             await act()
@@ -133,6 +137,11 @@ async def send_signals(holdfast: Holdfast, runs: dict[UUID, int], dice: random.R
     for run_id in dice.sample(list(runs), len(runs)):
         await holdfast.signal(run_id, "go", runs[run_id])
         await asyncio.sleep(dice.uniform(0, 0.1))
+
+
+async def open_runs(holdfast: Holdfast) -> int:
+    sql = "SELECT count(*) FROM holdfast.runs WHERE finished_at IS NULL AND parent_id IS NULL"
+    return int(await holdfast.database.run(lambda connection: connection.fetchval(sql)))
 
 
 async def check(cluster: Cluster, runs: dict[UUID, int]) -> list[str]:
@@ -234,21 +243,21 @@ async def run(cluster: Cluster, count: int, seconds: float, workers: int, dice: 
         runs = {(await holdfast.start(order(number), key=str(number))).id: number for number in range(count)}
         chaos = Chaos(cluster, workers, dice)
         started = time.monotonic()
+
+        async def idle() -> bool:
+            return await open_runs(holdfast) == 0
+
         keeper = asyncio.create_task(chaos.keep_workers())
         sender = asyncio.create_task(send_signals(holdfast, runs, dice))
         try:
-            await chaos.break_things(seconds)
+            await chaos.break_things(seconds, idle)
             chaos.calm = True
-            print(f"\nbroken in {time.monotonic() - started:.0f} seconds:")
+            left = await open_runs(holdfast)
+            print(f"\nbroken in {time.monotonic() - started:.0f} seconds, with {left} orders still open at the end:")
             await asyncio.wait_for(sender, 120)
-            open_runs = -1
             deadline = time.monotonic() + 120
-            while open_runs != 0 and time.monotonic() < deadline:
+            while await open_runs(holdfast) and time.monotonic() < deadline:
                 await asyncio.sleep(0.5)
-                async with holdfast.database.connection() as connection:
-                    open_runs = await connection.fetchval(
-                        "SELECT count(*) FROM holdfast.runs WHERE finished_at IS NULL"
-                    )
         finally:
             keeper.cancel()
             await asyncio.wait([keeper])
