@@ -32,11 +32,14 @@ OWNER = """owner AS (
 LOSSES = """(
     SELECT count(*) FROM holdfast.tenures t
     WHERE t.run_id = r.id AND (t.ended = 'lost' OR t.ended IS NULL) AND t.started_at > coalesce(
-        (SELECT max(s.finished_at) FROM holdfast.steps s WHERE s.run_id = r.id AND s.status = 'completed'),
-        '-infinity'
-    )
+        greatest(
+            (SELECT max(s.finished_at) FROM holdfast.steps s WHERE s.run_id = r.id AND s.status = 'completed'),
+            (SELECT max(a.created_at) FROM holdfast.actions a WHERE a.run_id = r.id AND a.kind = 'retry')
+        ), '-infinity')
 )"""
-"""How many workers in a row lost the run `r` without finishing a step, including the one that has it."""
+"""How many workers in a row lost the run `r` without finishing a step, including the one that has it.
+
+A person who retries the run starts the count again."""
 
 STEP_COLUMNS = """path, kind, name, status, input, output, error, attempt, failures, child_id,
     extract(epoch FROM wake_at - clock_timestamp())::float8 AS wake_in,

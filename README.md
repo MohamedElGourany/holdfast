@@ -86,8 +86,8 @@ async def main() -> None:
         print(await run.result())
 ```
 
-[`examples/shop.py`](examples/shop.py) is this example in full. Run workers with `holdfast worker shop:app`, as many as you like, on as many machines as you like. While you develop, use
-`holdfast dev shop:app`.
+[`examples/shop.py`](examples/shop.py) is this example in full. Run workers with `holdfast worker shop:app`, as many as you
+like, on as many machines as you like. While you develop, use `holdfast dev shop:app`.
 
 | In a workflow | |
 | --- | --- |
@@ -167,8 +167,10 @@ async def answer(ctx: Context, message: str) -> str:
     return (await agent.run(ctx, message)).text
 ```
 
-Each call of the model and of a tool is a step, so a crash does not pay for the same call twice. Budgets are counted from the
-recorded calls and hold across crashes. A tool can need approval, always or depending on its arguments.
+Each call of the model and of a tool is a step, so what is finished is never paid for again. A call that a crash cuts off is
+made again and may be billed twice, which the budget takes into account. Budgets are counted from the recorded calls and hold
+across crashes. The size of the next request is an estimate, so a budget can be exceeded by a little. A tool can need
+approval, always or depending on its arguments.
 
 `ClaudeModel` uses the official Anthropic SDK (`pip install '.[agents]'`), the key in `ANTHROPIC_API_KEY` and the model in
 `HOLDFAST_MODEL`, by default `claude-sonnet-5-6`. **I have not tried it with real calls.** It is tested with the real SDK and a

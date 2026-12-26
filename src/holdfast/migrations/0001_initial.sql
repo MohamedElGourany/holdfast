@@ -32,6 +32,7 @@ CREATE INDEX runs_held ON holdfast.runs (worker) WHERE status = 'running';
 CREATE INDEX runs_busy ON holdfast.runs (queue, concurrency_key) WHERE status = 'running';
 CREATE INDEX runs_rate ON holdfast.runs (queue, started_at) WHERE started_at IS NOT NULL;
 CREATE INDEX runs_recent ON holdfast.runs (created_at DESC, id DESC);
+CREATE INDEX runs_by_status ON holdfast.runs (status, created_at DESC, id DESC);
 CREATE INDEX runs_children ON holdfast.runs (parent_id) WHERE parent_id IS NOT NULL;
 
 -- The history of a run: one row for each thing the workflow asked of its context. `path` is where in the code

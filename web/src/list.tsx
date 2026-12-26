@@ -45,6 +45,7 @@ export function RunList({ address, overview }: { address: URL; overview: Overvie
             to={`/${search(query, { status, approvals: null })}`}
             on={query.get("status") === status}
             count={overview?.counts[status]}
+            most={overview?.most}
           >
             {label}
           </Filter>
@@ -85,11 +86,11 @@ function search(query: URLSearchParams, changes: Record<string, string | null>, 
   return text ? `?${text}` : "";
 }
 
-function Filter(props: { to: string; on: boolean; count?: number | undefined; urgent?: boolean; children: ReactNode }): ReactNode {
+function Filter(props: { to: string; on: boolean; count?: number | undefined; most?: number | undefined; urgent?: boolean; children: ReactNode }): ReactNode {
   return (
     <Link to={props.to} current={props.on} className={props.urgent ? "urgent" : ""}>
       {props.children}
-      {props.count !== undefined && <span className="count"> {props.count.toLocaleString()}</span>}
+      {props.count !== undefined && <span className="count"> {props.count.toLocaleString()}{props.count === props.most && "+"}</span>}
     </Link>
   );
 }

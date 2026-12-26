@@ -159,6 +159,19 @@ async def test_lists_filters_and_pages(rig: Rig, browser: Browser) -> None:
     assert overview["workflows"] == ["flow", "other"]
 
 
+async def test_the_overview_does_not_read_the_whole_table(rig: Rig, browser: Browser) -> None:
+    await rig.sql(
+        """
+        INSERT INTO holdfast.runs (id, workflow, version, queue, status, input, finished_at)
+        SELECT gen_random_uuid(), 'flow' || n % 3, 1, 'default', 'completed', '{}', now()
+        FROM generate_series(1, 10500) n
+        """
+    )
+    overview = (await browser.get("/api/overview")).json()
+    assert (overview["counts"]["completed"], overview["counts"]["failed"], overview["most"]) == (10_000, 0, 10_000)
+    assert overview["workflows"] == ["flow0", "flow1", "flow2"]
+
+
 async def test_people_can_step_in(rig: Rig, browser: Browser) -> None:
     broken = [True]
 

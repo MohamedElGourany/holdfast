@@ -27,6 +27,8 @@ export interface RunPage {
 
 export interface Overview {
   counts: Record<Status, number>;
+  /** Counting stops here. */
+  most: number;
   approvals: number;
   workers: { id: string; name: string; slots: number; busy: number; queues: string[]; started_at: string }[];
   schedules: { name: string; workflow: string; cron: string; timezone: string; next_at: string; last_run: string | null }[];

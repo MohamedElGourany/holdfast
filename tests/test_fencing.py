@@ -178,6 +178,8 @@ async def test_a_run_that_kills_its_workers_is_given_up(rig: Rig) -> None:
     row = (await rig.sql("SELECT status, error FROM holdfast.runs WHERE id = $1", run_id))[0]
     assert row["status"] == "failed"
     assert json.loads(row["error"])["type"] == "WorkerLost"
+    await rig.holdfast.retry(run_id)
+    assert [await lose(7), await lose(8), await lose(9)] == [(1, 0), (1, 0), (0, 1)]
 
 
 async def test_a_zombie_cannot_commit_a_transaction(rig: Rig) -> None:

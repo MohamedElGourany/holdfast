@@ -11,11 +11,21 @@ from ..database import Connection
 from .redact import Redactor
 
 PAGE = 50
+MOST = 10_000
+"""Counting stops here, and the page says 10,000+."""
 STATUSES = ("queued", "running", "waiting", "completed", "failed", "cancelled")
 
 
 async def overview(connection: Connection) -> dict[str, Any]:
-    counts = await connection.fetch("SELECT status, count(*) FROM holdfast.runs GROUP BY status")
+    # The page asks for this every other second, so it must not get slower with the number of runs.
+    counts = await connection.fetch(
+        f"""
+        SELECT status, (SELECT count(*) FROM (
+            SELECT 1 FROM holdfast.runs r WHERE r.status = wanted.status LIMIT {MOST}
+        ) some_runs) FROM unnest($1::text[]) wanted (status)
+        """,
+        STATUSES,
+    )
     approvals = await connection.fetchval(
         "SELECT count(*) FROM holdfast.steps s JOIN holdfast.runs r ON r.id = s.run_id "
         "WHERE s.kind = 'approval' AND s.status = 'waiting' AND r.finished_at IS NULL"
@@ -30,9 +40,21 @@ async def overview(connection: Connection) -> dict[str, Any]:
     schedules = await connection.fetch(
         "SELECT name, workflow, cron, timezone, next_at, last_run FROM holdfast.schedules ORDER BY next_at"
     )
-    workflows = await connection.fetch("SELECT DISTINCT workflow FROM holdfast.runs ORDER BY 1 LIMIT 200")
+    # Jumps from one name to the next in the index, where DISTINCT would read all of it.
+    workflows = await connection.fetch(
+        """
+        WITH RECURSIVE names AS (
+            (SELECT workflow FROM holdfast.runs ORDER BY workflow LIMIT 1)
+            UNION ALL
+            SELECT (SELECT r.workflow FROM holdfast.runs r WHERE r.workflow > names.workflow ORDER BY 1 LIMIT 1)
+            FROM names WHERE names.workflow IS NOT NULL
+        )
+        SELECT workflow FROM names WHERE workflow IS NOT NULL LIMIT 200
+        """
+    )
     return {
-        "counts": {status: 0 for status in STATUSES} | {row["status"]: row["count"] for row in counts},
+        "counts": {row["status"]: row["count"] for row in counts},
+        "most": MOST,
         "approvals": approvals,
         "workers": [_row(row) for row in workers],
         "schedules": [_row(row) for row in schedules],
