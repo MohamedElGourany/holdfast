@@ -192,6 +192,25 @@ async def test_steps_cannot_take_the_worker_down(rig: Rig) -> None:
     ]
 
 
+@pytest.mark.parametrize("error", [SystemExit(3), asyncio.CancelledError()])
+async def test_workflows_cannot_take_the_worker_down_either(rig: Rig, error: BaseException) -> None:
+    @rig.app.workflow
+    async def flow(ctx: Context) -> None:
+        raise error
+
+    @rig.app.workflow
+    async def side_by_side(ctx: Context) -> None:
+        await ctx.gather(branch(ctx), ctx.sleep(0))
+
+    async def branch(ctx: Context) -> None:
+        raise error
+
+    rig.work()
+    for call in (flow(), side_by_side()):
+        with pytest.raises(RunFailed):
+            await (await rig.holdfast.start(call)).result(10)
+
+
 async def test_a_transaction_commits_its_changes_with_the_step_or_not_at_all(rig: Rig) -> None:
     await rig.sql("CREATE TABLE IF NOT EXISTS ledger (entry text)")
     await rig.sql("TRUNCATE ledger")

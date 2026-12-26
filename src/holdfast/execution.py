@@ -197,7 +197,14 @@ class Execution:
     async def _main(self, context: Any) -> str:
         _scope.set(Scope((), asyncio.current_task()))
         arguments = self.workflow.arguments(self._claimed.input)
-        result = await self.workflow.function(context, **arguments)
+        try:
+            result = await self.workflow.function(context, **arguments)
+        except SystemExit as error:
+            raise RuntimeError(f"The workflow tried to end the process ({error}).") from None
+        except asyncio.CancelledError:
+            if self._closed or self._stop:
+                raise
+            raise RuntimeError("The workflow raised CancelledError itself.") from None
         self._check_leftovers()
         return codec.encode(result, self.workflow.returns)
 

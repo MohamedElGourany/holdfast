@@ -71,7 +71,6 @@ class Worker:
         self._doubt = asyncio.Event()
         """Set when a write was refused, which means that the lease may be gone."""
         self._limited: set[str] = set()
-        self._wake_in: float | None = None
 
     def stop(self) -> None:
         """Takes no more runs and lets `run` return soon.
@@ -104,7 +103,7 @@ class Worker:
         duties = [
             asyncio.create_task(self._extend(queue, lost)),
             asyncio.create_task(self._forever(self._look_after, queue)),
-            asyncio.create_task(self._forever(self._take_runs, queue, lost)),
+            asyncio.create_task(self._forever(self._take_runs, queue)),
         ]
         ends = [asyncio.create_task(lost.wait()), asyncio.create_task(self._stopping.wait())]
         try:
@@ -198,7 +197,7 @@ class Worker:
             self._news.set()
             await asyncio.sleep(self._poll if wake_in is None else min(self._poll, wake_in + 0.005))
 
-    async def _take_runs(self, queue: WorkerQueue, lost: asyncio.Event) -> None:
+    async def _take_runs(self, queue: WorkerQueue) -> None:
         while True:
             self._news.clear()
             for name in self._queues:
@@ -217,10 +216,10 @@ class Worker:
                     await asyncio.sleep(0.1)
                     break
                 for run in claimed:
-                    self._begin(run, lost)
+                    self._begin(run)
             await self._news.wait()
 
-    def _begin(self, claimed: Claimed, lost: asyncio.Event) -> None:
+    def _begin(self, claimed: Claimed) -> None:
         workflow = self._app.workflows[claimed.workflow, claimed.version]
         execution = Execution(self._store, claimed, workflow, self._threads)
         run_id = claimed.owner.run_id
