@@ -99,6 +99,10 @@ def clean(text: str, limit: int = 10_000) -> str:
 def _dump(plain: Any) -> str:
     try:
         text = json.dumps(plain, allow_nan=False, separators=(",", ":"))
+        if "\\ud" in text:
+            # Perhaps half of a surrogate pair, which is not a character and which many programs refuse to read.
+            characters = json.dumps(plain, ensure_ascii=False).encode("utf-8", "replace").decode()
+            text = json.dumps(json.loads(characters), separators=(",", ":"))
     except (ValueError, TypeError, RecursionError) as error:
         raise PayloadError(f"The value cannot be stored as JSON: {error}") from None
     if len(text) > MAX_BYTES:

@@ -103,6 +103,11 @@ def test_finds_what_a_function_returns() -> None:
     assert codec.return_annotation(lambda: 1) is Any
 
 
+def test_half_of_a_surrogate_pair_does_not_make_a_value_unreadable() -> None:
+    text = codec.encode({"a": "\ud800 \\ud800 \N{GRINNING FACE} \0"})
+    assert codec.decode(text, dict[str, str]) == {"a": "? \\ud800 \N{GRINNING FACE} \0"}
+
+
 def test_cleans_text_that_the_database_would_refuse() -> None:
     assert codec.clean("a\0b\ud800") == "a\N{REPLACEMENT CHARACTER}b?"
     assert codec.clean("x" * 20, limit=5) == "xxxxx [15 more characters]"

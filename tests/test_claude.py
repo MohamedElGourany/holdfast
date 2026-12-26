@@ -124,5 +124,5 @@ async def test_a_whole_conversation(rig: Rig) -> None:
 
 
 def test_the_core_does_not_need_the_sdk() -> None:
-    code = "import sys, holdfast, holdfast.agent; sys.exit('anthropic' in sys.modules)"
+    code = "import sys, holdfast, holdfast.agent, holdfast.cli, holdfast.demo; sys.exit('anthropic' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
