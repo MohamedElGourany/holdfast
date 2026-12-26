@@ -21,7 +21,7 @@ state lives in the database you already have, next to your own tables. There is 
 
 ## Try it
 
-You need Python 3.11 or newer and a PostgreSQL server. I have tested version 16, and nothing here needs more than 14. If you
+You need Python 3.11 or newer and a PostgreSQL server. I have tested versions 14 and 16. If you
 have no server, this starts one (I could not try this line on my machine):
 
 ```sh
@@ -238,7 +238,7 @@ It is also new, and nobody uses it in production.
 - A run is best kept below a few thousand steps. Payloads are limited to 4 MB each.
 - Cancelling stops a run where it is. It does not run any clean-up code.
 - After a retry, steps that ran after the failure are dropped from the history, but what they did is not undone.
-- Tested on Linux with PostgreSQL 16. Payloads are stored as they are, so protect the database accordingly.
+- Tested on Linux with PostgreSQL 14 and 16. Payloads are stored as they are, so protect the database accordingly.
 
 ## Development
 

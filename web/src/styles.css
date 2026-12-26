@@ -203,7 +203,7 @@ main { padding: 1.5rem var(--edge) 4rem; max-width: 96rem; }
   .grid { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.3rem; }
   .names, .sea, .plot, .axis div { grid-column: 1 / -1; }
   .passage { --lane: 3rem; }
-  .names { grid-row: 1; }
+  .names { grid-row: 1; position: relative; z-index: 1; }
   .names li { align-items: start; line-height: 1; }
   .sea { grid-row: 1; }
   .axis > span { display: none; }

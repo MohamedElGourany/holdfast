@@ -122,7 +122,7 @@ function Axis({ course, scale }: { course: Course; scale: Scale }): ReactNode {
       <div>
         <span className="from">{clock(new Date(course.start).toISOString())}</span>
         {scale.breaks.map((gap) => (
-          <span key={gap.from} className="gap" style={{ left: `clamp(1.75rem, ${percent(gap.at)}, calc(100% - 1.75rem))` }}>
+          <span key={gap.from} className="gap" style={{ left: `clamp(2.25rem, ${percent(gap.at)}, calc(100% - 2.25rem))` }}>
             {duration(gap.to - gap.from)}
           </span>
         ))}
