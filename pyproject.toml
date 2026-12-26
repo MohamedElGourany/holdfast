@@ -52,7 +52,7 @@ ignore = ["ASYNC109"]  # A timeout parameter says more than asyncio.timeout(), w
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "crash"]
 mypy_path = "src"
 
 [tool.pytest.ini_options]

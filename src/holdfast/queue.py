@@ -12,7 +12,7 @@ import asyncpg
 from .app import Queue, Schedule, Workflow
 from .cron import Cron
 from .database import CHANNEL, Connection, Database
-from .store import Owner
+from .store import LOSSES, Owner
 
 T = TypeVar("T")
 
@@ -224,7 +224,7 @@ class WorkerQueue:
             # Found through the worker and not through what was just marked, so that nothing is forgotten if this
             # stops halfway or a run is locked right now.
             orphaned = "r.worker IN (SELECT id FROM holdfast.workers WHERE ended_at IS NOT NULL)"
-            hopeless = f"{orphaned} AND {_LOSSES} >= $1"
+            hopeless = f"{orphaned} AND {LOSSES} >= $1"
             failed = await connection.fetch(
                 f"""
                 WITH dead AS (
@@ -395,15 +395,6 @@ class WorkerQueue:
             return {row["name"] for row in rows}
 
         return await self._run(work)
-
-
-_LOSSES = """(
-    SELECT count(*) FROM holdfast.tenures t
-    WHERE t.run_id = r.id AND (t.ended = 'lost' OR t.ended IS NULL) AND t.started_at > coalesce(
-        (SELECT max(s.finished_at) FROM holdfast.steps s WHERE s.run_id = r.id AND s.status = 'completed'),
-        '-infinity'
-    )
-)"""
 
 
 async def _requeue(connection: Connection, condition: str, values: list[object], ended: str) -> int:

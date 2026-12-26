@@ -36,6 +36,8 @@ def is_transient(error: BaseException) -> bool:
     return isinstance(
         error,
         OSError
+        # What asyncpg says when the server ended the connection between two messages of one statement.
+        | asyncpg.InternalClientError
         | asyncpg.PostgresConnectionError
         | asyncpg.AdminShutdownError
         | asyncpg.CrashShutdownError
@@ -70,7 +72,7 @@ class Database:
     async def open(self) -> None:
         if self._pool is not None:
             return
-        first = await self.connect()
+        first = await self._connect_patiently()
         try:
             # A finished step is only finished if a crash of the server cannot undo it. A server that is set to
             # acknowledge commits early would break that, so ask for more here. Stricter settings stay as they are.
@@ -101,6 +103,18 @@ class Database:
         return await asyncpg.connect(
             self.dsn, statement_cache_size=self._statement_cache_size, server_settings=self._settings, timeout=10
         )
+
+    async def _connect_patiently(self) -> "asyncpg.Connection[asyncpg.Record]":
+        """Gives a server that is just starting a few seconds."""
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                return await self.connect()
+            except Exception as error:
+                if not is_transient(error) or time.monotonic() > deadline:
+                    raise
+                log.warning("database: %s, trying again", error or type(error).__name__)
+            await asyncio.sleep(0.5)
 
     @contextlib.asynccontextmanager
     async def connection(self) -> AsyncIterator[Connection]:
@@ -133,13 +147,18 @@ class Database:
 
     async def _once(self, work: Callable[[Connection], Awaitable[T]]) -> T:
         async with self.connection() as connection:
-            return await work(connection)
+            try:
+                return await work(connection)
+            except asyncpg.InternalClientError:
+                connection.terminate()  # Or the pool would hand it out again.
+                raise
 
     async def _undisturbed(self, work: Coroutine[Any, Any, T]) -> T:
         task = asyncio.create_task(work)
         self._under_way.add(task)
         task.add_done_callback(self._ended)
-        return await asyncio.shield(task)
+        await asyncio.wait([task])  # Unlike `await task`, this does not cancel the task when it is cancelled itself.
+        return task.result()
 
     def _ended(self, task: "asyncio.Task[Any]") -> None:
         self._under_way.discard(task)

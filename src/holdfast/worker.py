@@ -241,10 +241,11 @@ class Worker:
         try:
             ending = await execution.run(Context(execution))
         except Exception as error:
-            # A mistake in Holdfast itself. Better a failed run that somebody sees than one that stays here forever.
+            # Something is wrong with this process, the database or Holdfast itself, and not with the workflow. The run
+            # gets another chance elsewhere, as if this worker had died.
             log.exception("run %s of %s stopped unexpectedly", run_id, name)
             with contextlib.suppress(LeaseLost):
-                await self._store.finish(execution.owner, "failed", None, error_text(error))
+                await self._store.abandon(execution.owner, error_text(error), self._max_losses)
             return
         if ending == "lost":
             self._doubt.set()

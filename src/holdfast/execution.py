@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID, uuid5
 
+import asyncpg
+
 from . import codec
 from .app import Call, StepOptions, Workflow
 from .database import Connection, is_disconnect, is_open
@@ -131,7 +133,7 @@ class Execution:
         self._closed = False
         self._draining = False
         self._stepping = 0
-        self._stop: Literal["", "cancelled", "released", "lost", "broken"] = ""
+        self._stop: Literal["", "cancelled", "released", "lost", "broken", "trouble"] = ""
         self._problem: BaseException | None = None
         self._branches: set[asyncio.Task[Any]] = set()
         self._checks = asyncio.Lock()
@@ -158,6 +160,9 @@ class Execution:
             return await self._end("released", self._store.release(self.owner))
         if self._stop == "cancelled":
             return await self._finish("cancelled", None, None)
+        if self._stop == "trouble":
+            assert self._problem is not None
+            raise self._problem
         if self._stop == "broken":
             assert self._problem is not None
             return await self._finish("failed", None, error_text(self._problem))
@@ -418,6 +423,13 @@ class Execution:
         except CancelRequested:
             self.stop("cancelled")
             raise asyncio.CancelledError from None
+        except Exception as error:
+            # Not the fault of the workflow, so its code does not get to see this. The worker decides what to do.
+            if not self._stop:
+                self._problem = error
+                self._stop = "trouble"
+                self._changed.set()
+            raise asyncio.CancelledError from None
 
     # Requests
 
@@ -551,7 +563,13 @@ class Execution:
                 except LeaseLost:
                     await self._store.note_refusal(connection, self.owner)
                     raise
+                except asyncio.CancelledError:
+                    # Hang up. The server rolls back, and there is nothing to negotiate about.
+                    connection.terminate()
+                    raise
                 except Exception as error:
+                    if isinstance(error, asyncpg.InternalClientError):
+                        connection.terminate()
                     if not is_open(connection):
                         raise _Dropped(str(error)) from error
                     raise
@@ -607,8 +625,8 @@ class Execution:
                 return results
         finally:
             for branch in branches:
-                if inspect.iscoroutine(branch):
-                    branch.close()  # Only matters for those that never got to run.
+                if inspect.iscoroutine(branch) and inspect.getcoroutinestate(branch) == inspect.CORO_CREATED:
+                    branch.close()  # It never got to run, and Python would complain about that.
 
     async def wait(
         self, kind: Literal["signal", "approval"], name: str, details: str | None, timeout: float | None

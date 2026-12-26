@@ -29,6 +29,15 @@ OWNER = """owner AS (
     SELECT id, inbox FROM holdfast.runs WHERE id = $1 AND fence = $2 AND status = 'running' FOR SHARE
 )"""
 
+LOSSES = """(
+    SELECT count(*) FROM holdfast.tenures t
+    WHERE t.run_id = r.id AND (t.ended = 'lost' OR t.ended IS NULL) AND t.started_at > coalesce(
+        (SELECT max(s.finished_at) FROM holdfast.steps s WHERE s.run_id = r.id AND s.status = 'completed'),
+        '-infinity'
+    )
+)"""
+"""How many workers in a row lost the run `r` without finishing a step, including the one that has it."""
+
 STEP_COLUMNS = """path, kind, name, status, input, output, error, attempt, failures, child_id,
     extract(epoch FROM wake_at - clock_timestamp())::float8 AS wake_in,
     (SELECT count(*) FROM jsonb_array_elements(past) p WHERE p ->> 'outcome' = 'interrupted')
@@ -253,13 +262,15 @@ class Store:
             done = await connection.fetchval(
                 f"""
                 WITH {OWNER}
-                UPDATE holdfast.steps s SET status = 'completed', output = $4, finished_at = clock_timestamp()
+                UPDATE holdfast.steps s
+                SET status = 'completed', output = $4, worker = $5, fence = $2, finished_at = clock_timestamp()
                 FROM owner WHERE s.run_id = owner.id AND s.path = $3 AND s.status = 'waiting' RETURNING 1
                 """,
                 owner.run_id,
                 owner.fence,
                 list(path),
                 output,
+                owner.worker,
             )
             if done is None:
                 await self._look(connection, owner, path)
@@ -294,12 +305,14 @@ class Store:
                     )
                     UPDATE holdfast.steps s
                     SET status = 'completed', output = json_build_object('value', next.payload),
-                        finished_at = clock_timestamp()
+                        worker = $4, fence = $5, finished_at = clock_timestamp()
                     FROM next WHERE s.run_id = $1 AND s.path = $2 RETURNING s.output
                     """,
                     owner.run_id,
                     list(path),
                     name,
+                    owner.worker,
+                    owner.fence,
                 )
                 return output, inbox
 
@@ -367,7 +380,8 @@ class Store:
                     status, output, error = run["status"], run["output"], run["error"]
                 await connection.execute(
                     """
-                    UPDATE holdfast.steps SET status = $3, output = $4, error = $5, finished_at = clock_timestamp()
+                    UPDATE holdfast.steps
+                    SET status = $3, output = $4, error = $5, worker = $6, fence = $7, finished_at = clock_timestamp()
                     WHERE run_id = $1 AND path = $2 AND status = 'waiting'
                     """,
                     owner.run_id,
@@ -375,6 +389,8 @@ class Store:
                     status,
                     output,
                     error,
+                    owner.worker,
+                    owner.fence,
                 )
                 return await self._look(connection, owner, path), inbox
 
@@ -460,7 +476,20 @@ class Store:
 
         await self._run(owner, work)
 
-    async def release(self, owner: Owner) -> None:
+    async def abandon(self, owner: Owner, error: str, max_losses: int) -> None:
+        """Gives a run back after an unexpected error, or fails it if that keeps happening."""
+
+        async def count(connection: Connection) -> int:
+            return int(
+                await connection.fetchval(f"SELECT {LOSSES} FROM holdfast.runs r WHERE r.id = $1", owner.run_id) or 0
+            )
+
+        if await self._run(owner, count) >= max_losses:
+            await self.finish(owner, "failed", None, error)
+        else:
+            await self.release(owner, "lost")
+
+    async def release(self, owner: Owner, ended: Literal["released", "lost"] = "released") -> None:
         """Gives a run back unfinished, so that another worker can go on at once."""
 
         async def work(connection: Connection) -> None:
@@ -470,7 +499,7 @@ class Store:
                     UPDATE holdfast.runs SET status = 'queued', worker = NULL, available_at = clock_timestamp()
                     WHERE id = $1 AND fence = $2 AND status = 'running' RETURNING id, queue
                 ), tenure AS (
-                    UPDATE holdfast.tenures t SET ended = 'released', ended_at = clock_timestamp()
+                    UPDATE holdfast.tenures t SET ended = $4, ended_at = clock_timestamp()
                     FROM released WHERE t.run_id = released.id AND t.fence = $2
                 )
                 SELECT 1, pg_notify($3, 'queue:' || queue) FROM released
@@ -478,6 +507,7 @@ class Store:
                 owner.run_id,
                 owner.fence,
                 CHANNEL,
+                ended,
             )
             if done is None:
                 await self._confirm(connection, owner, ("queued",))

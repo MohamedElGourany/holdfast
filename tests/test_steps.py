@@ -20,6 +20,7 @@ from holdfast import (
     current_step,
     step,
 )
+from holdfast.store import Store
 
 from .conftest import Rig
 
@@ -264,3 +265,38 @@ async def test_the_error_of_a_run_shows_the_code_of_the_user(rig: Rig) -> None:
     error = json.loads((await rig.steps(run))[0]["error"])
     assert "in explode" in error["trace"]
     assert "holdfast/execution.py" not in error["trace"].replace("\\", "/")
+
+
+async def test_trouble_with_the_database_is_not_blamed_on_the_step(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def act() -> str:
+        rig.log.append("act")
+        return "done"
+
+    @rig.app.workflow
+    async def flow(ctx: Context) -> str:
+        try:
+            return await ctx.step(act)
+        except Exception:
+            return "the workflow saw it"
+
+    complete, broken = Store.complete, [True] * 2
+
+    async def sometimes(self: Store, *values: Any) -> None:
+        if broken:
+            broken.pop()
+            raise KeyError("something nobody expected")
+        await complete(self, *values)
+
+    monkeypatch.setattr(Store, "complete", sometimes)
+    rig.work()
+    run = await rig.holdfast.start(flow())
+    assert await run.result(10) == "done"
+    assert await rig.endings(run) == ["lost", "lost", "completed"]
+    assert (await rig.steps(run))[0]["failures"] == 0
+
+    broken += [True] * 3
+    rig.work(max_losses=3)
+    await rig.rest()
+    rig.work(max_losses=3)
+    with pytest.raises(RunFailed, match="something nobody expected"):
+        await (await rig.holdfast.start(flow())).result(10)
